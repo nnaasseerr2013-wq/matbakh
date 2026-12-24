@@ -46,14 +46,16 @@ header{text-align:center;padding:6px 0 14px}header h1{font-size:2.1rem;color:var
 .names .item{display:block;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:6px 16px;text-align:start}
 .names .item:last-child{border:0}.names .item .pic,.names .item small{display:none}.names .item b{margin:0;line-height:1.6}
 </style>
-<main id="lock" hidden><form id="lockf"><h2 style="text-align:center;color:var(--plum)">أهلاً بك</h2><label for="code">رمز الدفتر</label><input id="code" type="password" required><p id="lmsg" role="alert"></p><button class="btn main">افتحي الدفتر</button></form></main>
+<main id="lock" hidden><form id="lockf"><h2 style="text-align:center;color:var(--plum)">أهلاً بك</h2><label for="code">كلمة السر</label><input id="code" type="password" required><p id="lmsg" role="alert"></p><button class="btn main">افتحي الدفتر</button></form></main>
 <main id="home">
   <header><h1>دفتر مطبخ أم وسام</h1><p>طبخاتك محفوظة بكل حب</p></header>
   <div class="find"><input id="q" class="search" type="search" autocomplete="off" placeholder="ابحثي باسم الطبخة أو بأحد المكونات" aria-label="بحث"><div class="sug" id="sug" hidden></div></div>
   <div class="cats" id="cats"></div>
+  <div class="tools" id="tools"></div>
   <div class="modes" role="group" aria-label="طريقة العرض"><button type="button" data-m="pics">بالصور</button><button type="button" data-m="names">أسماء فقط</button></div>
   <p class="note" id="status" role="status">جارٍ فتح الدفتر…</p>
   <div class="list" id="list"></div>
+  <p class="note"><button class="link" type="button" id="logout" hidden>خروج من الحساب</button></p>
   <button class="fab" id="add">أضيفي طبخة</button>
 </main>
 <style>
@@ -76,6 +78,7 @@ form label{display:block;margin:14px 0 4px;font-weight:700}
 form input,form textarea,form select{width:100%;padding:11px 14px;border:1.5px solid var(--line);border-radius:16px;background:var(--card)}
 form textarea{min-height:130px}form h2{color:var(--plum);text-align:center}#msg{color:var(--rose);font-weight:700}
 </style>
+<main id="admin" hidden></main>
 <main id="edit" hidden>
   <form id="form">
     <h2 id="ftitle">طبخة جديدة</h2>
@@ -88,6 +91,12 @@ form textarea{min-height:130px}form h2{color:var(--plum);text-align:center}#msg{
     <div class="bar"><button class="btn main" id="save">احفظي الطبخة</button><button class="btn" type="button" id="cancel">رجوع</button></div>
   </form>
 </main>
+<style>
+body.r-view #add,body.r-view [data-a=edit],body:not(.r-owner) [data-a=del],body:not(.r-owner) .share{display:none!important}
+.tools{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.link{border:0;background:none;color:var(--soft);text-decoration:underline}
+#admin h2{text-align:center;color:var(--plum)}#accf label{display:block;margin:10px 0 4px;font-weight:700}#accf input,#accf select{width:100%;padding:10px 14px;border:1.5px solid var(--line);border-radius:16px;background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px 16px;margin-top:12px}.card b{color:var(--plum)}.card .bar{margin:8px 0 0}.card.off{opacity:.6}.pass{direction:ltr;unicode-bidi:isolate;font-weight:700;user-select:all}
+</style>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>

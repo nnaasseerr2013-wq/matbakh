@@ -14,6 +14,7 @@ const SAMPLES=[
 let recipes=[],filter='',current=null,editing=null,ready=false,offline=false;
 const cloud=!!window.API_URL;
 let code='';try{code=localStorage.getItem('code')||''}catch{}
+let role=cloud?'view':'owner',who='',pending=[];try{if(cloud){role=localStorage.getItem('role')||'view';who=localStorage.getItem('who')||''}}catch{}
 const idb=new Promise((ok,no)=>{const q=indexedDB.open('daftar',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
 const kv=async(mode,fn)=>{const d=await idb;return new Promise((ok,no)=>{const t=d.transaction('kv',mode),r=fn(t.objectStore('kv'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})};
 const get=k=>kv('readonly',s=>s.get(k)),put=(k,v)=>kv('readwrite',s=>s.put(v,k));
@@ -50,7 +51,7 @@ $('q').oninput=()=>{drawList();drawSug()};
 $('q').onfocus=drawSug;
 $('sug').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('sug').hidden=true;open_(b.dataset.id)};
 document.addEventListener('click',e=>{if(!e.target.closest('.find'))$('sug').hidden=true});
-function show(id){['lock','home','view','edit'].forEach(x=>$(x).hidden=x!==id);scrollTo(0,0)}
+function show(id){['lock','home','view','edit','admin'].forEach(x=>$(x).hidden=x!==id);scrollTo(0,0)}
 const lines=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);
 const isHead=x=>x.endsWith(':');
 const ids=r=>(r.photoId||'').split(',').filter(Boolean);
@@ -63,7 +64,7 @@ function open_(id){
   $('view').innerHTML=`<div class="bar"><button class="btn" data-a="back">رجوع</button></div>${pic(r)}<div class="strip" id="strip"></div><h2>${esc(r.name)}</h2>
   ${block('المكونات',lines(r.ing))}
   ${block('الطريقة',lines(r.steps),true)}
-  <div class="bar"><a class="btn main" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText(r))}">شاركي في واتساب</a><button class="btn" data-a="copy">انسخي الوصفة</button><button class="btn" data-a="pdf">خطاب PDF أنيق</button></div><p class="note" id="pmsg" role="status"></p>
+  <div class="bar share"><a class="btn main" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText(r))}">شاركي في واتساب</a><button class="btn" data-a="copy">انسخي الوصفة</button><button class="btn" data-a="pdf">خطاب PDF أنيق</button></div><p class="note" id="pmsg" role="status"></p>
   ${r.sample?'':'<div class="bar"><button class="btn" data-a="edit">تعديل</button><button class="btn" data-a="del">حذف</button></div>'}`;
   show('view');if(r.photoId)gallery(r);
 }
@@ -87,7 +88,7 @@ $('view').onclick=async e=>{
   if(a==='pdf'){b.disabled=true;$('pmsg').textContent='جارٍ تجهيز الخطاب…';try{$('pmsg').textContent=await sendPdf(r)}catch{$('pmsg').textContent='تعذر تجهيز الملف، حاولي مرة أخرى.'}b.disabled=false}
   if(a==='del'){
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='اضغطي مرة أخرى لتأكيد الحذف';return}
-    try{if(cloud)await api('delete',{id:r.id});await keep(recipes.filter(x=>x.id!==r.id));show('home')}catch{b.textContent='تعذر الحذف، تأكدي من الإنترنت'}
+    try{if(cloud)await api('delete',{id:r.id});await keep(recipes.filter(x=>x.id!==r.id));await sync();show('home')}catch{b.textContent='تعذر الحذف، تأكدي من الإنترنت'}
   }
 };
 /* خطاب PDF: يُرسم على صفحة A4 ثم يُحفظ ملفاً */
@@ -200,11 +201,11 @@ function openForm(r){
 }
 $('cat').innerHTML=Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 $('add').onclick=()=>{if(ready)openForm()};
-$('cancel').onclick=()=>show(editing?'view':'home');
+$('cancel').onclick=()=>editing?.pid?pendingPage():show(editing?'view':'home');
 function shrink(file,max){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c)};i.onerror=no;i.src=u})}
 async function keep(list){await put('recipes',list);recipes=list;drawList()}
 $('form').onsubmit=async e=>{
-  e.preventDefault();$('save').disabled=true;$('msg').textContent='جارٍ الحفظ…';
+  e.preventDefault();$('save').disabled=true;let sent=null;$('msg').textContent='جارٍ الحفظ…';
   try{
     const id=editing?.id||'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     await adding;
@@ -214,30 +215,91 @@ $('form').onsubmit=async e=>{
     else if(!kept.length)r.thumb=await thumbOf(photos[0]);
     else if(!r.thumb||ids(editing)[0]!==kept[0].id)r.thumb=await thumbOf(await getPhoto(kept[0].id));
     if(cloud){
-      r=(await api('save',{recipe:r,photos})).recipe;
+      const res=await api('save',{recipe:r,photos});sent=res.pending||null;r=res.pending||res.recipe;
       if(ids(r).length<want)throw new Error('old');
     }else r.photoId=[...ids(r),...photos.map((_,n)=>'l'+Date.now().toString(36)+n)].join(',');
     const fresh=ids(r).slice(kept.length);
     for(let n=0;n<photos.length;n++)await put('p:'+fresh[n],photos[n]);
-    await keep([...recipes.filter(x=>x.id!==id),r]);open_(id);
+    if(sent){await sync();pendingPage('أُرسلت إلى أم وسام، وتظهر للجميع بعد اعتمادها.')}
+    else{await keep([...recipes.filter(x=>x.id!==id),r]);open_(id)}
   }catch(err){$('msg').textContent=err.message==='old'?'لم تُحفظ الصور: يلزم تحديث Apps Script (نشر إصدار جديد).':'لم يتم الحفظ. تأكدي من الإنترنت وحاولي مرة أخرى.'}
   $('save').disabled=false;
 };
-async function sync(){
-  const j=await api('list');offline=false;await keep(j.recipes);
+function setRole(r,n){role=r;who=n||'';try{localStorage.setItem('role',r);localStorage.setItem('who',who)}catch{}drawTools()}
+function drawTools(){
+  document.body.className=ready||cloud?'r-'+role:'';
+  const n=pending.length;
+  $('tools').innerHTML=!cloud?'':role==='owner'?`${n?`<button class="btn main" data-t="pend">بانتظار اعتمادك (${n})</button>`:''}<button class="btn" data-t="acc">الحسابات</button>`:role==='edit'&&n?`<button class="btn" data-t="pend">اقتراحاتك المنتظرة (${n})</button>`:'';
+  $('logout').hidden=!cloud;
 }
+async function sync(){
+  const j=await api('list');offline=false;pending=j.pending||[];setRole(j.role||'owner',j.name);await keep(j.recipes);
+}
+/* الخروج أو إيقاف الحساب: تُمسح النسخة المحفوظة على الجهاز */
+async function leave(msg){
+  await kv('readwrite',s=>s.clear()).catch(()=>{});
+  recipes=[];pending=[];current=null;code='';try{['code','role','who'].forEach(k=>localStorage.removeItem(k))}catch{}
+  setRole('view','');$('list').innerHTML='';$('admin').innerHTML='';$('view').innerHTML='';$('code').value='';$('lmsg').textContent=msg||'';show('lock');
+}
+$('logout').onclick=()=>leave();
+$('tools').onclick=e=>{const b=e.target.closest('[data-t]');if(b)b.dataset.t==='acc'?accountsPage():pendingPage()};
+const head_=t=>`<div class="bar"><button class="btn" data-x="home">رجوع</button></div><h2>${t}</h2>`;
+function pendingPage(msg){
+  $('admin').innerHTML=head_(role==='owner'?'بانتظار اعتمادك':'اقتراحاتك المنتظرة')+`<p class="note" role="status">${esc(msg||'')}</p>`+
+  (pending.length?pending.map(p=>`<div class="card"><b>${esc(p.name)}</b><br><small>${recipes.some(r=>r.id===p.id)?'تعديل على طبخة':'طبخة جديدة'}${role==='owner'?' من '+esc(p.byName):''}</small><div class="bar"><button class="btn main" data-x="see" data-id="${esc(p.pid)}">عرض</button></div></div>`).join(''):'<div class="empty">لا يوجد شيء بانتظار الاعتماد.</div>');
+  show('admin');
+}
+function seePending(pid){
+  const p=pending.find(x=>x.pid===pid);if(!p)return pendingPage();const old=recipes.find(r=>r.id===p.id);
+  const body=r=>`<p class="note">${esc(r.name)} — ${CATS[r.cat]||''}</p><div class="strip" data-ph="${esc(r.photoId)}"></div>${block('المكونات',lines(r.ing))}${block('الطريقة',lines(r.steps),true)}`;
+  $('admin').innerHTML=`<div class="bar"><button class="btn" data-x="pend">رجوع</button></div><h2>${old?'تعديل مقترح':'طبخة جديدة'}</h2>${role==='owner'?`<p class="note">من ${esc(p.byName)}</p>`:''}${body(p)}
+  ${old?`<details class="card"><summary>النسخة الحالية قبل التعديل</summary>${body(old)}</details>`:''}
+  <div class="bar">${role==='owner'?`<button class="btn main" data-x="approve" data-id="${esc(pid)}">اعتماد ونشر</button><button class="btn" data-x="reject" data-id="${esc(pid)}">رفض</button>`:`<button class="btn main" data-x="again" data-id="${esc(pid)}">تعديل الاقتراح</button><button class="btn" data-x="reject" data-id="${esc(pid)}">سحب الاقتراح</button>`}</div><p class="note" id="amsg" role="status"></p>`;
+  show('admin');
+  $('admin').querySelectorAll('[data-ph]').forEach(async box=>{for(const id of box.dataset.ph.split(',').filter(Boolean)){try{const u=await getPhoto(id),i=new Image();i.src=u;i.alt='صورة الطبخة';i.style.cssText='flex:0 0 160px;height:160px;object-fit:cover;border-radius:16px';box.append(i)}catch{}}});
+}
+let accs=[];
+const shareAcc=a=>`https://wa.me/?text=${encodeURIComponent(`دفتر مطبخ أم وسام\n${location.origin+location.pathname}\nكلمة السر: ${a.pass}`)}`;
+function drawAccounts(msg){
+  $('admin').innerHTML=head_('الحسابات')+`<form class="card" id="accf"><label for="an">الاسم</label><input id="an" required maxlength="40"><label for="ar">الصلاحية</label><select id="ar"><option value="view">مشاهدة فقط</option><option value="edit">إضافة وتعديل باعتمادك</option></select><label for="ap">كلمة السر (اتركيها فارغة لتُنشأ تلقائياً)</label><input id="ap" minlength="6" maxlength="30" autocomplete="off"><div class="bar"><button class="btn main">أنشئي الحساب</button></div></form><p class="note" id="amsg" role="status">${esc(msg||'')}</p>`+
+  accs.map(a=>`<div class="card${a.off?' off':''}"><b>${esc(a.name)}</b> ${a.off?'(موقوف)':''}<br>${a.role==='edit'?'إضافة وتعديل باعتمادك':'مشاهدة فقط'}<br>كلمة السر: <span class="pass">${esc(a.pass)}</span><div class="bar">${a.off?'':`<a class="btn main" target="_blank" rel="noopener" href="${shareAcc(a)}">أرسليها بواتساب</a>`}<button class="btn" data-x="role" data-id="${esc(a.id)}">${a.role==='edit'?'اجعليها مشاهدة':'اسمحي بالإضافة'}</button><button class="btn" data-x="off" data-id="${esc(a.id)}">${a.off?'تشغيل':'إيقاف'}</button></div></div>`).join('');
+  show('admin');
+}
+const why=e=>({used:'كلمة السر مستخدمة، اختاري غيرها.',short:'كلمة السر ستة خانات على الأقل.',action:'يلزم تحديث Apps Script (نشر إصدار جديد).'})[e.message]||'تعذر التنفيذ، تأكدي من الإنترنت.';
+async function accountsPage(){
+  accs=[];drawAccounts('جارٍ التحميل…');
+  try{accs=(await api('accounts')).accounts;drawAccounts()}catch(e){drawAccounts(why(e))}
+}
+$('admin').onsubmit=async e=>{
+  e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('amsg').textContent='جارٍ الإنشاء…';
+  try{accs=(await api('addAccount',{name:$('an').value,role:$('ar').value,pass:$('ap').value})).accounts;drawAccounts('تم إنشاء الحساب.')}catch(err){$('amsg').textContent=why(err);b.disabled=false}
+};
+$('admin').onclick=async e=>{
+  const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x,id=b.dataset.id;
+  if(x==='home'){drawList();return show('home')}
+  if(x==='pend')return pendingPage();
+  if(x==='see')return seePending(id);
+  if(x==='again'){const p=pending.find(q=>q.pid===id);return openForm(p)}
+  b.disabled=true;
+  try{
+    if(x==='approve'||x==='reject'){await api(x,{pid:id});await sync();pendingPage(x==='approve'?'تم الاعتماد، وظهرت للجميع.':'تم.')}
+    else{const a=accs.find(q=>q.id===id);accs=(await api('setAccount',x==='role'?{id,role:a.role==='edit'?'view':'edit'}:{id,off:!a.off})).accounts;drawAccounts()}
+  }catch(err){$('amsg').textContent=why(err);b.disabled=false}
+};
 $('lockf').onsubmit=async e=>{
   e.preventDefault();code=$('code').value.trim();$('lmsg').textContent='جارٍ الفتح…';
   try{await sync();localStorage.setItem('code',code);show('home')}
-  catch(err){$('lmsg').textContent=err.message==='code'?'الرمز غير صحيح.':'تعذر الاتصال، حاولي مرة أخرى.'}
+  catch(err){$('lmsg').textContent=err.message==='code'?'كلمة السر غير صحيحة.':'تعذر الاتصال، حاولي مرة أخرى.'}
 };
 drawCats();
 (async()=>{
   try{recipes=await get('recipes')||[]}catch{}
-  ready=true;drawList();
+  ready=true;drawTools();drawList();
   navigator.storage?.persist?.();
   if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
   if(!cloud)return;
   if(!code)return show('lock');
-  sync().catch(err=>{if(err.message==='code')return show('lock');offline=true;drawList()});
+  const refresh=()=>code&&sync().catch(err=>{if(err.message==='code')return leave('كلمة السر لم تعد صالحة.');offline=true;drawList()});
+  refresh();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 })();
