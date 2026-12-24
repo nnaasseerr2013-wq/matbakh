@@ -48,18 +48,32 @@ $('sug').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('sug').hi
 document.addEventListener('click',e=>{if(!e.target.closest('.find'))$('sug').hidden=true});
 function show(id){['lock','home','view','edit'].forEach(x=>$(x).hidden=x!==id);scrollTo(0,0)}
 const lines=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);
-const shareText=r=>`🌸 ${r.name}\n\nالمكونات:\n${lines(r.ing).map(x=>'• '+x).join('\n')}\n\nالطريقة:\n${lines(r.steps).map((x,i)=>(i+1)+'. '+x).join('\n')}\n\nمن دفتر مطبخ أم وسام`;
+const isHead=x=>x.endsWith(':');
+const ids=r=>(r.photoId||'').split(',').filter(Boolean);
+const block=(t,list,ordered)=>{if(!list.length)return '';let n=0;return `<div class="sec"><h3>${t}</h3><ul>${list.map(x=>isHead(x)?`<li class="sub">${esc(x)}</li>`:ordered?`<li class="step"><i>${++n}</i><span>${esc(x)}</span></li>`:`<li><label><input type="checkbox"><span>${esc(x)}</span></label></li>`).join('')}</ul></div>`};
+const textBlock=(t,list,ordered)=>{if(!list.length)return '';let n=0;return `\n\n${t}:\n`+list.map(x=>isHead(x)?x:(ordered?(++n)+'. ':'• ')+x).join('\n')};
+const shareText=r=>`🌸 ${r.name}${textBlock('المكونات',lines(r.ing))}${textBlock('الطريقة',lines(r.steps),true)}\n\nمن دفتر مطبخ أم وسام`;
 
 function open_(id){
   current=all().find(r=>r.id===id);if(!current)return show('home');const r=current;
-  $('view').innerHTML=`<div class="bar"><button class="btn" data-a="back">رجوع</button></div>${pic(r)}<h2>${esc(r.name)}</h2>
-  <div class="sec"><h3>المكونات</h3><ul>${lines(r.ing).map(x=>`<li><label><input type="checkbox"><span>${esc(x)}</span></label></li>`).join('')}</ul></div>
-  <div class="sec"><h3>الطريقة</h3><ol>${lines(r.steps).map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div>
+  $('view').innerHTML=`<div class="bar"><button class="btn" data-a="back">رجوع</button></div>${pic(r)}<div class="strip" id="strip"></div><h2>${esc(r.name)}</h2>
+  ${block('المكونات',lines(r.ing))}
+  ${block('الطريقة',lines(r.steps),true)}
   <div class="bar"><a class="btn main" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText(r))}">شاركي في واتساب</a><button class="btn" data-a="copy">انسخي الوصفة</button><button class="btn" data-a="pdf">خطاب PDF أنيق</button></div><p class="note" id="pmsg" role="status"></p>
   ${r.sample?'':'<div class="bar"><button class="btn" data-a="edit">تعديل</button><button class="btn" data-a="del">حذف</button></div>'}`;
-  show('view');if(r.photoId)fullPhoto(r);
+  show('view');if(r.photoId)gallery(r);
 }
-async function fullPhoto(r){try{let u=await get('p:'+r.photoId);if(!u){u=(await api('photo',{id:r.photoId})).data;await put('p:'+r.photoId,u)}const i=$('view').querySelector('.pic img');if(current===r&&i)i.src=u}catch{}}
+async function getPhoto(id){let u=await get('p:'+id);if(!u){u=(await api('photo',{id})).data;await put('p:'+id,u)}return u}
+async function gallery(r){
+  const list=ids(r);
+  for(let i=0;i<list.length;i++){
+    let u;try{u=await getPhoto(list[i])}catch{continue}
+    if(current!==r)return;
+    const main=$('view').querySelector('.pic img');
+    if(i===0&&main)main.src=u;
+    if(list.length>1){const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','صورة '+(i+1));b.innerHTML='<img alt="">';b.firstChild.src=u;b.onclick=()=>{const m=$('view').querySelector('.pic img');if(m)m.src=u};$('strip').append(b)}
+  }
+}
 $('list').onclick=e=>{const b=e.target.closest('.item');if(b)open_(b.dataset.id)};
 $('view').onclick=async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,r=current;
@@ -101,16 +115,26 @@ async function letterPages(r){
   text('من مطبخ أم وسام',{font:'400 38px Amiri, serif',color:'#b98d45',lh:58,center:true});
   text(r.name,{font:'700 76px Amiri, serif',color:'#6d2e4f',lh:118,center:true});
   rule();
-  const el=$('view').querySelector('.pic img');
-  if(el){
-    const img=await loadImg(el.src),k=Math.min(TW/img.width,540/img.height),w=img.width*k,h=img.height*k;
-    y+=10;x.save();x.beginPath();x.roundRect((W-w)/2,y,w,h,30);x.clip();x.drawImage(img,(W-w)/2,y,w,h);x.restore();
+  const photos=[];
+  for(const id of ids(r)){try{photos.push(await loadImg(await getPhoto(id)))}catch{}}
+  if(!photos.length&&r.thumb)photos.push(await loadImg(r.thumb));
+  const draw=(img,max)=>{
+    const k=Math.min(TW/img.width,max/img.height),w=img.width*k,h=img.height*k;
+    room(h+30);y+=10;x.save();x.beginPath();x.roundRect((W-w)/2,y,w,h,30);x.clip();x.drawImage(img,(W-w)/2,y,w,h);x.restore();
     x.strokeStyle='#b98d45';x.lineWidth=4;x.beginPath();x.roundRect((W-w)/2,y,w,h,30);x.stroke();y+=h+20;
-  }
-  head('المكونات');
-  for(const l of lines(r.ing)){room(56);x.fillStyle='#c25b7a';x.beginPath();x.arc(R-10,y+28,7,0,7);x.fill();text(l,{indent:42})}
-  head('الطريقة');
-  lines(r.steps).forEach((l,i)=>{room(120);x.font='700 34px Tajawal, sans-serif';x.fillStyle='#6d2e4f';x.textAlign='right';x.fillText((i+1)+'.',R,y+40);text(l,{indent:64});y+=8});
+  };
+  if(photos[0])draw(photos[0],540);
+  const section=(title,list,ordered)=>{
+    if(!list.length)return;head(title);let n=0;
+    for(const l of list){
+      if(isHead(l)){room(130);y+=8;text(l,{font:'700 38px Tajawal, sans-serif',color:'#6d2e4f'});continue}
+      if(ordered){room(120);x.font='700 34px Tajawal, sans-serif';x.fillStyle='#6d2e4f';x.textAlign='right';x.fillText((++n)+'.',R,y+40);text(l,{indent:64});y+=8}
+      else{room(56);x.fillStyle='#c25b7a';x.beginPath();x.arc(R-10,y+28,7,0,7);x.fill();text(l,{indent:42})}
+    }
+  };
+  section('المكونات',lines(r.ing));
+  section('الطريقة',lines(r.steps),true);
+  for(const img of photos.slice(1))draw(img,620);
   room(430);y+=20;rule();
   for(const l of['أهديكم هذه الوصفة من مطبخي بكل محبة،','وأتمنى أن تسعد قلوبكم وتزيّن مائدتكم.','وبالهناء والعافية.'])text(l,{font:'400 40px Amiri, serif',lh:68,center:true});
   y+=10;text('مع محبتي، أم وسام',{font:'700 46px Amiri, serif',color:'#6d2e4f',lh:76,center:true});
@@ -146,11 +170,29 @@ async function sendPdf(r){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   return 'تم تنزيل الخطاب.';
 }
+let kept=[],added=[];
+function drawShots(){
+  $('shots').innerHTML=[...kept.map(k=>k.src),...added.map(a=>a.src)].map((u,i)=>`<figure><img src="${u||''}" alt="صورة ${i+1}">${i?'':'<figcaption>الغلاف</figcaption>'}<button type="button" data-i="${i}" aria-label="حذف الصورة ${i+1}">×</button></figure>`).join('');
+}
+$('shots').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;i<kept.length?kept.splice(i,1):added.splice(i-kept.length,1);drawShots()};
+let adding=Promise.resolve();
+$('photo').onchange=()=>{const files=[...$('photo').files];$('photo').value='';adding=adding.then(async()=>{
+  for(const f of files){
+    if(kept.length+added.length>=8){$('msg').textContent='الحد ثماني صور للطبخة.';break}
+    try{added.push({src:(await shrink(f,1400)).toDataURL('image/jpeg',.82)})}catch{$('msg').textContent='تعذرت قراءة إحدى الصور.'}
+  }
+  drawShots()})};
+async function thumbOf(u){
+  const b=await(await fetch(u)).blob();let t='';
+  for(const[max,q]of[[420,.7],[360,.6],[280,.5],[200,.4]]){t=(await shrink(b,max)).toDataURL('image/jpeg',q);if(t.length<45000)break}
+  return t;
+}
 function openForm(r){
-  editing=r||null;$('form').reset();$('msg').textContent='';
+  editing=r||null;kept=r?ids(r).map((id,i)=>({id,src:i?'':r.thumb})):[];added=[];$('form').reset();$('msg').textContent='';
   $('ftitle').textContent=r?'تعديل الطبخة':'طبخة جديدة';
   $('name').value=r?.name||'';$('cat').value=r?.cat||filter||'sweet';$('ing').value=r?.ing||'';$('steps').value=r?.steps||'';
-  show('edit');
+  drawShots();show('edit');
+  const list=kept;list.forEach(async k=>{try{k.src=await getPhoto(k.id);if(kept===list&&editing===r)drawShots()}catch{}});
 }
 $('cat').innerHTML=Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 $('add').onclick=()=>{if(ready)openForm()};
@@ -161,15 +203,20 @@ $('form').onsubmit=async e=>{
   e.preventDefault();$('save').disabled=true;$('msg').textContent='جارٍ الحفظ…';
   try{
     const id=editing?.id||'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    let r={id,name:$('name').value.trim(),cat:$('cat').value,ing:$('ing').value.trim(),steps:$('steps').value.trim(),thumb:editing?.thumb||'',photoId:editing?.photoId||'',at:editing?.at||Date.now()};
-    const f=$('photo').files[0];let photo='';
-    if(f){
-      photo=(await shrink(f,1400)).toDataURL('image/jpeg',.82);
-      for(const[max,q]of[[420,.7],[360,.6],[280,.5],[200,.4]]){r.thumb=(await shrink(f,max)).toDataURL('image/jpeg',q);if(r.thumb.length<45000)break}
-    }
-    if(cloud){r=(await api('save',{recipe:r,photo})).recipe;if(photo)await put('p:'+r.photoId,photo)}
+    await adding;
+    let r={id,name:$('name').value.trim(),cat:$('cat').value,ing:$('ing').value.trim(),steps:$('steps').value.trim(),thumb:editing?.thumb||'',photoId:kept.map(k=>k.id).join(','),at:editing?.at||Date.now()};
+    const photos=added.map(a=>a.src),want=kept.length+photos.length;
+    if(!want)r.thumb='';
+    else if(!kept.length)r.thumb=await thumbOf(photos[0]);
+    else if(!r.thumb||ids(editing)[0]!==kept[0].id)r.thumb=await thumbOf(await getPhoto(kept[0].id));
+    if(cloud){
+      r=(await api('save',{recipe:r,photos})).recipe;
+      if(ids(r).length<want)throw new Error('old');
+    }else r.photoId=[...ids(r),...photos.map((_,n)=>'l'+Date.now().toString(36)+n)].join(',');
+    const fresh=ids(r).slice(kept.length);
+    for(let n=0;n<photos.length;n++)await put('p:'+fresh[n],photos[n]);
     await keep([...recipes.filter(x=>x.id!==id),r]);open_(id);
-  }catch(err){$('msg').textContent='لم يتم الحفظ. تأكدي من الإنترنت وحاولي مرة أخرى.'}
+  }catch(err){$('msg').textContent=err.message==='old'?'لم تُحفظ الصور: يلزم تحديث Apps Script (نشر إصدار جديد).':'لم يتم الحفظ. تأكدي من الإنترنت وحاولي مرة أخرى.'}
   $('save').disabled=false;
 };
 async function sync(){
