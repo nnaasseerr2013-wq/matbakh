@@ -29,6 +29,10 @@ function drawCats(){
   $('cats').innerHTML=Object.entries(CATS).map(([k,v])=>`<button class="cat" data-k="${k}" aria-pressed="${filter===k}">${ICONS[k]}${v}</button>`).join('');
 }
 $('cats').onclick=e=>{const b=e.target.closest('.cat');if(!b)return;filter=filter===b.dataset.k?'':b.dataset.k;drawCats();drawList()};
+let mode='pics';try{mode=localStorage.getItem('mode')||'pics'}catch{}
+function setMode(m){mode=m;try{localStorage.setItem('mode',m)}catch{}$('home').classList.toggle('names',m==='names');document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m))}
+document.querySelector('.modes').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)};
+setMode(mode);
 function drawList(){
   if(!ready)return;
   const q=norm($('q').value.trim());

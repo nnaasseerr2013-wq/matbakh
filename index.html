@@ -38,12 +38,20 @@ header{text-align:center;padding:6px 0 14px}header h1{font-size:2.1rem;color:var
 .empty{grid-column:1/-1;text-align:center;color:var(--soft);padding:24px}
 .note{color:var(--soft);font-size:.9rem;text-align:center}
 .fab{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--plum);color:var(--on);border:0;border-radius:99px;padding:13px 30px;font-weight:700;box-shadow:0 8px 22px #6d2e4f55;white-space:nowrap}
+.modes{display:flex;justify-content:center;gap:0;margin:0 0 10px}.modes button{border:1.5px solid var(--line);background:var(--card);padding:5px 22px}
+.modes button:first-child{border-radius:0 99px 99px 0}.modes button:last-child{border-radius:99px 0 0 99px}.modes button[aria-pressed=true]{background:var(--plum);border-color:var(--plum);color:var(--on);font-weight:700}
+.names header{padding:0 0 8px}.names header h1{font-size:1.6rem}.names header p{display:none}
+.names .cats{margin:10px 0}.names .cat{padding:2px 4px;border-radius:99px}.names .cat svg{display:none}
+.names .list{display:block;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.names .item{display:block;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:6px 16px;text-align:start}
+.names .item:last-child{border:0}.names .item .pic,.names .item small{display:none}.names .item b{margin:0;line-height:1.6}
 </style>
 <main id="lock" hidden><form id="lockf"><h2 style="text-align:center;color:var(--plum)">أهلاً بك</h2><label for="code">رمز الدفتر</label><input id="code" type="password" required><p id="lmsg" role="alert"></p><button class="btn main">افتحي الدفتر</button></form></main>
 <main id="home">
   <header><h1>دفتر مطبخ أم وسام</h1><p>طبخاتك محفوظة بكل حب</p></header>
   <div class="find"><input id="q" class="search" type="search" autocomplete="off" placeholder="ابحثي باسم الطبخة أو بأحد المكونات" aria-label="بحث"><div class="sug" id="sug" hidden></div></div>
   <div class="cats" id="cats"></div>
+  <div class="modes" role="group" aria-label="طريقة العرض"><button type="button" data-m="pics">بالصور</button><button type="button" data-m="names">أسماء فقط</button></div>
   <p class="note" id="status" role="status">جارٍ فتح الدفتر…</p>
   <div class="list" id="list"></div>
   <button class="fab" id="add">أضيفي طبخة</button>

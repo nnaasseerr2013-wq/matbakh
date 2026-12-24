@@ -1,4 +1,4 @@
-const C='daftar-v3';
+const C='daftar-v4';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','app.js','config.js','manifest.webmanifest','icon-192.png'])));self.skipWaiting()});
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
